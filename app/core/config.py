@@ -25,6 +25,19 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
+    # Models
+    yolo_model_path: str = "models/best.pt"
+    sam_checkpoint_path: str = "models/sam_vit_h_4b8939.pth"
+
+    # Detection
+    default_conf: float = 0.5
+    default_iou: float = 0.5
+    max_image_side: int = 1024
+
+    # Storage
+    output_base_dir: str = "./output"
+    max_upload_size_mb: int = 50
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>树冠识别系统 - cv-orange</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --primary: #2d7d46;
+    --primary-light: #e8f5e9;
+    --danger: #d32f2f;
+    --bg: #f5f7fa;
+    --card-bg: #fff;
+    --text: #333;
+    --text-secondary: #666;
+    --border: #e0e0e0;
+    --radius: 8px;
+    --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; min-height: 100vh; }
+  .container { max-width: 1300px; margin: 0 auto; padding: 20px; }
+
+  /* Header */
+  .header { background: linear-gradient(135deg, #1b5e20, #2d7d46); color: #fff; padding: 28px 0; text-align: center; }
+  .header h1 { font-size: 26px; font-weight: 700; }
+  .header p { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+
+  /* Cards */
+  .card { background: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; margin-bottom: 20px; }
+  .card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .card-title::before { content: ''; width: 4px; height: 18px; background: var(--primary); border-radius: 2px; }
+
+  /* Input mode tabs */
+  .tabs { display: flex; gap: 0; margin-bottom: 16px; border-bottom: 2px solid var(--border); }
+  .tab { padding: 10px 24px; cursor: pointer; border: none; background: none; font-size: 14px; color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+
+  /* Forms */
+  textarea { width: 100%; min-height: 100px; border: 1.5px solid var(--border); border-radius: var(--radius); padding: 12px; font-size: 13px; resize: vertical; font-family: inherit; }
+  textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(45,125,70,.15); }
+
+  .dropzone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 40px; text-align: center; cursor: pointer; transition: all 0.2s; }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: var(--primary-light); }
+  .dropzone .icon { font-size: 36px; margin-bottom: 8px; }
+  .dropzone .hint { font-size: 13px; color: var(--text-secondary); }
+
+  .file-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .file-tag { background: var(--primary-light); color: var(--primary); border-radius: 4px; padding: 4px 12px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .file-tag .remove { cursor: pointer; font-weight: bold; opacity: 0.5; }
+  .file-tag .remove:hover { opacity: 1; }
+
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+  .field input { border: 1.5px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 14px; width: 120px; }
+  .field input:focus { border-color: var(--primary); outline: none; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 24px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #1b5e20; }
+  .btn-outline { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .btn-outline:hover:not(:disabled) { background: var(--primary-light); }
+  .btn-sm { padding: 6px 14px; font-size: 12px; }
+  .btn-danger { background: var(--danger); color: #fff; }
+
+  /* Progress */
+  .progress-wrap { display: none; margin-top: 12px; }
+  .progress-bar { height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--primary); border-radius: 4px; transition: width 0.3s; width: 0; }
+  .progress-text { font-size: 13px; color: var(--text-secondary); margin-top: 6px; }
+
+  /* Alert */
+  .alert { padding: 12px 16px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+  .alert-info { background: #e3f2fd; color: #1565c0; }
+  .alert-warning { background: #fff3e0; color: #e65100; }
+  .alert-error { background: #ffebee; color: #c62828; }
+
+  /* Results */
+  .results-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .image-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; }
+  .image-tab { padding: 8px 16px; border: 1.5px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 13px; background: #fff; transition: all 0.2s; }
+  .image-tab.active { border-color: var(--primary); background: var(--primary-light); color: var(--primary); font-weight: 600; }
+  .image-tab.error { border-color: var(--danger); background: #ffebee; color: var(--danger); }
+
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .result-grid { grid-template-columns: 1fr; } }
+  .result-grid > div { min-height: 0; }
+
+  .overview-img { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); max-height: 500px; object-fit: contain; background: repeating-conic-gradient(#f0f0f0 0% 25%, #fff 0% 50%) 50% / 20px 20px; }
+  #overviewImg { max-width: none; display: block; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: #fafafa; font-weight: 600; color: var(--text-secondary); font-size: 12px; text-transform: uppercase; }
+  tr:hover td { background: #fafafa; }
+  .crown-row { cursor: pointer; }
+  .crown-row:hover td { background: var(--primary-light); }
+
+  /* Crown detail overlay */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
+  .overlay.show { display: flex; }
+  .overlay-card { background: #fff; border-radius: var(--radius); padding: 24px; max-width: 700px; width: 90%; max-height: 85vh; overflow-y: auto; }
+  .overlay-card img { width: 100%; border-radius: var(--radius); background: repeating-conic-gradient(#f0f0f0 0% 25%, #fff 0% 50%) 50% / 20px 20px; }
+
+  /* Download panel */
+  .download-panel { display: none; }
+  .download-panel.show { display: block; }
+  .check-list { max-height: 300px; overflow-y: auto; }
+  .check-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+  .check-item input { width: 16px; height: 16px; accent-color: var(--primary); }
+  .check-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .select-all { font-size: 12px; color: var(--primary); cursor: pointer; user-select: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🌳 树冠识别系统</h1>
+  <p>基于 YOLO OBB + SAM 模型的脐橙树冠智能检测与分割</p>
+</div>
+
+<div class="container">
+
+  <!-- Input Section -->
+  <div class="card" id="inputCard">
+    <div class="card-title">图片输入</div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchMode('urls')">网络链接</button>
+      <button class="tab" onclick="switchMode('files')">本地文件</button>
+    </div>
+
+    <div id="urlPanel">
+      <textarea id="urlInput" placeholder="请输入图片链接，每行一个&#10;例如：&#10;https://example.com/image1.jpg&#10;https://example.com/image2.jpg"></textarea>
+    </div>
+
+    <div id="filePanel" style="display:none">
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div class="icon">📁</div>
+        <div class="hint">点击选择图片，或拖拽图片到此处</div>
+        <div class="hint">支持 JPG / PNG / BMP / TIFF 格式</div>
+      </div>
+      <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.bmp,.tif,.tiff" style="display:none" onchange="handleFiles(this.files)">
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <div class="field">
+        <label>置信度阈值</label>
+        <input type="number" id="conf" value="0.5" min="0.01" max="1" step="0.05">
+      </div>
+      <div class="field">
+        <label>IOU 阈值</label>
+        <input type="number" id="iou" value="0.5" min="0.01" max="1" step="0.05">
+      </div>
+      <div class="field">
+        <label>最大边长</label>
+        <input type="number" id="maxSide" value="1024" min="256" max="4096" step="128">
+      </div>
+      <button class="btn btn-primary" id="startBtn" onclick="startDetection()" style="height:40px">开始识别</button>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-text" id="progressText">处理中...</div>
+    </div>
+    <div id="alertArea"></div>
+  </div>
+
+  <!-- Results Section -->
+  <div class="card" id="resultCard" style="display:none">
+    <div class="results-header">
+      <div class="card-title" style="margin-bottom:0">识别结果</div>
+      <div>
+        <button class="btn btn-outline btn-sm" onclick="toggleDownload()">📦 导出下载</button>
+        <button class="btn btn-danger btn-sm" onclick="resetAll()">清除结果</button>
+      </div>
+    </div>
+    <div class="image-tabs" id="imageTabs"></div>
+    <div class="result-grid">
+      <div>
+        <h4 style="font-size:13px;color:var(--text-secondary);margin-bottom:8px">全景标注图</h4>
+        <div id="overviewThumb" style="position:relative;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius);background:repeating-conic-gradient(#f0f0f0 0% 25%, #fff 0% 50%) 50% / 20px 20px;height:400px;cursor:pointer;display:none;" onclick="openOverview()">
+          <img id="overviewThumbImg" src="" alt="全景图" style="width:100%;height:100%;object-fit:contain;">
+          <div style="position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,0.6);color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;"> 点击放大</div>
+        </div>
+        <div id="noOverview" style="display:none;color:var(--text-secondary);font-size:13px;padding:40px;text-align:center;border:1px solid var(--border);border-radius:var(--radius);height:400px;line-height:400px;">暂无全景图</div>
+        <div id="imgSize" style="font-size:12px;color:var(--text-secondary);margin-top:8px;"></div>
+      </div>
+      <div>
+        <h4 style="font-size:13px;color:var(--text-secondary);margin-bottom:8px">树冠数据</h4>
+        <div style="height:400px;overflow-y:auto;">
+          <table>
+            <thead><tr><th>编号</th><th>中心 X</th><th>中心 Y</th><th>面积 (px)</th><th>置信度</th></tr></thead>
+            <tbody id="crownTable"></tbody>
+          </table>
+          <div id="noCrowns" style="display:none;color:var(--text-secondary);font-size:13px;padding:20px;text-align:center">该图片未检测到树冠目标</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download Panel -->
+  <div class="card download-panel" id="downloadPanel">
+    <div class="card-title">导出选择</div>
+    <div class="check-actions">
+      <span class="select-all" onclick="selectAll(true)">全选</span>
+      <span class="select-all" onclick="selectAll(false)">取消全选</span>
+    </div>
+    <div class="check-list" id="checkList"></div>
+    <button class="btn btn-primary" onclick="doDownload()" style="margin-top:12px">下载压缩包</button>
+  </div>
+
+</div>
+
+<!-- Crown Detail Overlay -->
+<div class="overlay" id="crownOverlay" onclick="closeOverlay()">
+  <div class="overlay-card" onclick="event.stopPropagation()">
+    <h3 style="margin-bottom:12px" id="overlayTitle">树冠分割图</h3>
+    <img id="overlayImg" src="" alt="树冠分割图">
+    <div id="overlayInfo" style="font-size:13px;color:var(--text-secondary);margin-top:8px"></div>
+    <button class="btn btn-outline btn-sm" style="margin-top:12px" onclick="closeOverlay()">关闭</button>
+  </div>
+</div>
+
+<!-- Overview Full-screen Overlay -->
+<div class="overlay" id="overviewOverlay" onclick="closeOverview()" style="background:rgba(0,0,0,0.85);">
+  <div style="position:relative;width:95vw;height:95vh;display:flex;flex-direction:column;" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="color:#fff;font-size:16px;">全景标注图</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);color:#fff;" onclick="zoomOverview(-0.2)">🔍-</button>
+        <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);color:#fff;" onclick="zoomOverview(0.2)">+</button>
+        <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);color:#fff;" onclick="zoomOverview(0,true)">重置</button>
+        <span id="overviewZoomLevel" style="font-size:12px;color:rgba(255,255,255,0.7);margin-left:8px;">100%</span>
+        <button class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);color:#fff;margin-left:12px;" onclick="closeOverview()"> 关闭</button>
+      </div>
+    </div>
+    <div id="overviewViewer" style="flex:1;overflow:hidden;position:relative;cursor:grab;background:repeating-conic-gradient(#333 0% 25%, #444 0% 50%) 50% / 20px 20px;border-radius:var(--radius);">
+      <img id="overviewFullImg" src="" alt="全景图" style="transform-origin:0 0;max-width:none;">
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ─
+let mode = 'urls';
+let selectedFiles = [];
+let currentTaskId = null;
+let pollTimer = null;
+let taskResults = [];
+let activeImageIdx = 0;
+let overviewZoom = 1;
+let overviewDragging = false;
+let overviewDragStartX = 0, overviewDragStartY = 0;
+let overviewOffsetX = 0, overviewOffsetY = 0;
+
+// ── Mode switching ──
+function switchMode(m) {
+  mode = m;
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0 && m==='urls') || (i===1 && m==='files')));
+  document.getElementById('urlPanel').style.display = m === 'urls' ? '' : 'none';
+  document.getElementById('filePanel').style.display = m === 'files' ? '' : 'none';
+}
+
+// ── File handling ──
+const dropzone = document.getElementById('dropzone');
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+
+function handleFiles(fileList) {
+  for (const f of fileList) {
+    if (!selectedFiles.find(sf => sf.name === f.name && sf.size === f.size)) {
+      selectedFiles.push(f);
+    }
+  }
+  renderFileList();
+}
+
+function removeFile(idx) { selectedFiles.splice(idx,1); renderFileList(); }
+
+function renderFileList() {
+  const el = document.getElementById('fileList');
+  el.innerHTML = selectedFiles.map((f,i) =>
+    `<span class="file-tag">${f.name} <span class="remove" onclick="removeFile(${i})">×</span></span>`
+  ).join('');
+}
+
+// ── Detection ──
+async function startDetection() {
+  const conf = parseFloat(document.getElementById('conf').value) || 0.5;
+  const iou = parseFloat(document.getElementById('iou').value) || 0.5;
+  const maxSide = parseInt(document.getElementById('maxSide').value) || 1024;
+
+  document.getElementById('alertArea').innerHTML = '';
+  document.getElementById('resultCard').style.display = 'none';
+  document.getElementById('downloadPanel').classList.remove('show');
+
+  let formData = new FormData();
+  formData.append('conf', conf);
+  formData.append('iou', iou);
+  formData.append('max_side', maxSide);
+
+  let url = '';
+
+  if (mode === 'urls') {
+    const raw = document.getElementById('urlInput').value.trim();
+    if (!raw) { showAlert('请输入至少一个图片链接', 'warning'); return; }
+    url = '/api/v1/detect/urls';
+    const body = { urls: raw.split('\n').filter(Boolean), conf, iou, max_side: maxSide };
+    try {
+      document.getElementById('startBtn').disabled = true;
+      showProgress('正在提交...');
+      const resp = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      const data = await resp.json();
+      if (!resp.ok) { showAlert(data.detail || '提交失败', 'error'); hideProgress(); document.getElementById('startBtn').disabled = false; return; }
+      if (data.failed?.length) showAlert('部分链接无法访问：' + data.failed.join(', '), 'warning');
+      currentTaskId = data.task_id;
+      pollTask();
+    } catch(e) { showAlert('网络请求失败: ' + e.message, 'error'); hideProgress(); document.getElementById('startBtn').disabled = false; }
+  } else {
+    if (selectedFiles.length === 0) { showAlert('请选择至少一张本地图片', 'warning'); return; }
+    url = '/api/v1/detect/upload';
+    for (const f of selectedFiles) formData.append('files', f);
+
+    try {
+      document.getElementById('startBtn').disabled = true;
+      showProgress('正在上传...');
+      const resp = await fetch(url, { method:'POST', body: formData });
+      const data = await resp.json();
+      if (!resp.ok) { showAlert(data.detail || '上传失败', 'error'); hideProgress(); document.getElementById('startBtn').disabled = false; return; }
+      if (data.failed?.length) showAlert('部分文件失败：' + data.failed.join(', '), 'warning');
+      currentTaskId = data.task_id;
+      pollTask();
+    } catch(e) { showAlert('上传失败: ' + e.message, 'error'); hideProgress(); document.getElementById('startBtn').disabled = false; }
+  }
+}
+
+function showProgress(msg) {
+  document.getElementById('progressWrap').style.display = '';
+  document.getElementById('progressText').textContent = msg;
+}
+
+function hideProgress() {
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('progressFill').style.width = '0';
+}
+
+async function pollTask() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const resp = await fetch(`/api/v1/task/${currentTaskId}`);
+      const data = await resp.json();
+      const pct = data.total > 0 ? Math.round(data.progress / data.total * 100) : 0;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('progressText').textContent = `已处理 ${data.progress} / ${data.total}  (${pct}%)`;
+
+      if (data.status === 'done') {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        hideProgress();
+        document.getElementById('startBtn').disabled = false;
+        taskResults = data.results;
+        renderResults();
+      }
+    } catch(e) { /* poll silently */ }
+  }, 1000);
+}
+
+// ── Results rendering ──
+function renderResults() {
+  if (!taskResults.length) return;
+
+  document.getElementById('resultCard').style.display = '';
+  document.getElementById('downloadPanel').classList.add('show');
+  activeImageIdx = 0;
+
+  // Tabs
+  const tabsEl = document.getElementById('imageTabs');
+  tabsEl.innerHTML = taskResults.map((r,i) =>
+    `<button class="image-tab${i===0?' active':''}${r.error?' error':''}" onclick="showImage(${i})">${r.image_name}${r.error?' ⚠':''}</button>`
+  ).join('');
+
+  // Download checkboxes
+  const checkEl = document.getElementById('checkList');
+  checkEl.innerHTML = taskResults.map((r,i) =>
+    `<label class="check-item"><input type="checkbox" value="${i + 1}" checked onchange="updateCheckAll()"> ${r.image_name} ${r.error ? '⚠ 失败' : r.crowns.length + ' 个树冠'}</label>`
+  ).join('');
+
+  showImage(0);
+}
+
+function showImage(idx) {
+  activeImageIdx = idx;
+  const r = taskResults[idx];
+  if (!r) return;
+
+  // Update tab styles
+  document.querySelectorAll('.image-tab').forEach((t,i) => t.classList.toggle('active', i === idx));
+
+  // Overview thumbnail
+  const thumbEl = document.getElementById('overviewThumb');
+  const thumbImg = document.getElementById('overviewThumbImg');
+  const noOv = document.getElementById('noOverview');
+  const sizeEl = document.getElementById('imgSize');
+  if (r.has_overview && !r.error) {
+    const url = `/api/v1/task/${currentTaskId}/overview/${r.image_name}`;
+    thumbImg.src = url;
+    thumbEl.style.display = '';
+    noOv.style.display = 'none';
+  } else {
+    thumbEl.style.display = 'none';
+    noOv.style.display = '';
+  }
+  sizeEl.textContent = r.width && r.height ? `原图尺寸: ${r.width} × ${r.height} px` : '';
+
+  // Table
+  const tableEl = document.getElementById('crownTable');
+  const noCr = document.getElementById('noCrowns');
+  if (r.error) {
+    tableEl.innerHTML = '';
+    noCr.style.display = '';
+    noCr.textContent = '错误: ' + r.error;
+  } else if (r.crowns.length === 0) {
+    tableEl.innerHTML = '';
+    noCr.style.display = '';
+    noCr.textContent = '该图片未检测到树冠目标';
+  } else {
+    noCr.style.display = 'none';
+    tableEl.innerHTML = r.crowns.map(c =>
+      `<tr class="crown-row" onclick="showCrown('${r.image_name}', ${c.id})">
+        <td><strong>${c.id}</strong></td>
+        <td>${c.center_x}</td>
+        <td>${c.center_y}</td>
+        <td>${c.area.toLocaleString()}</td>
+        <td>${c.confidence.toFixed(2)}</td>
+      </tr>`
+    ).join('');
+  }
+}
+
+// ── Overview Overlay ──
+function openOverview() {
+  const r = taskResults[activeImageIdx];
+  if (!r || !r.has_overview) return;
+  const url = `/api/v1/task/${currentTaskId}/overview/${r.image_name}`;
+  document.getElementById('overviewFullImg').src = url;
+  overviewZoom = 1;
+  overviewOffsetX = 0;
+  overviewOffsetY = 0;
+  applyOverviewZoom();
+  document.getElementById('overviewOverlay').classList.add('show');
+}
+
+function closeOverview() {
+  document.getElementById('overviewOverlay').classList.remove('show');
+}
+
+function zoomOverview(delta, reset) {
+  if (reset) {
+    overviewZoom = 1;
+    overviewOffsetX = 0;
+    overviewOffsetY = 0;
+  } else {
+    overviewZoom = Math.max(0.1, Math.min(5, overviewZoom + delta));
+  }
+  applyOverviewZoom();
+}
+
+function applyOverviewZoom() {
+  const imgEl = document.getElementById('overviewFullImg');
+  const zoomLabel = document.getElementById('overviewZoomLevel');
+  imgEl.style.transform = `translate(${overviewOffsetX}px, ${overviewOffsetY}px) scale(${overviewZoom})`;
+  zoomLabel.textContent = Math.round(overviewZoom * 100) + '%';
+}
+
+// Drag to pan overview
+const overviewViewer = document.getElementById('overviewViewer');
+overviewViewer.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  overviewDragging = true;
+  overviewDragStartX = e.clientX - overviewOffsetX;
+  overviewDragStartY = e.clientY - overviewOffsetY;
+  overviewViewer.style.cursor = 'grabbing';
+});
+document.addEventListener('mousemove', e => {
+  if (!overviewDragging) return;
+  overviewOffsetX = e.clientX - overviewDragStartX;
+  overviewOffsetY = e.clientY - overviewDragStartY;
+  applyOverviewZoom();
+});
+document.addEventListener('mouseup', () => {
+  overviewDragging = false;
+  overviewViewer.style.cursor = 'grab';
+});
+overviewViewer.addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY < 0 ? 0.1 : -0.1;
+  zoomOverview(delta);
+}, { passive: false });
+
+// ── Crown detail overlay ──
+function showCrown(imageName, crownId) {
+  document.getElementById('overlayTitle').textContent = `树冠 #${crownId} 分割图`;
+  document.getElementById('overlayImg').src = `/api/v1/task/${currentTaskId}/crown/${imageName}/${crownId}`;
+  const c = taskResults[activeImageIdx]?.crowns?.find(x => x.id === crownId);
+  if (c) {
+    document.getElementById('overlayInfo').innerHTML =
+      `中心坐标: (${c.center_x}, ${c.center_y}) | 面积: ${c.area.toLocaleString()} px² | 置信度: ${c.confidence.toFixed(2)}`;
+  }
+  document.getElementById('crownOverlay').classList.add('show');
+}
+
+function closeOverlay() { document.getElementById('crownOverlay').classList.remove('show'); }
+
+// ── Download ──
+function toggleDownload() {
+  document.getElementById('downloadPanel').classList.toggle('show');
+}
+
+function selectAll(v) {
+  document.querySelectorAll('#checkList input[type=checkbox]').forEach(cb => cb.checked = v);
+}
+
+function updateCheckAll() {}
+
+async function doDownload() {
+  const selected = [...document.querySelectorAll('#checkList input[type=checkbox]:checked')].map(cb => cb.value);
+  const resp = await fetch(`/api/v1/task/${currentTaskId}/download`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ selected_images: selected })
+  });
+  if (!resp.ok) { showAlert('下载失败', 'error'); return; }
+  const blob = await resp.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tree_crown_result.zip';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Reset ──
+async function resetAll() {
+  if (currentTaskId) {
+    try { await fetch(`/api/v1/task/${currentTaskId}`, { method:'DELETE' }); } catch(e) {}
+  }
+  currentTaskId = null;
+  taskResults = [];
+  activeImageIdx = 0;
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  document.getElementById('resultCard').style.display = 'none';
+  document.getElementById('downloadPanel').classList.remove('show');
+  document.getElementById('startBtn').disabled = false;
+  hideProgress();
+  document.getElementById('alertArea').innerHTML = '';
+}
+
+// ── Alerts ──
+function showAlert(msg, type) {
+  document.getElementById('alertArea').innerHTML = `<div class="alert alert-${type}">${msg}</div>`;
+}
+</script>
+</body>
+</html>

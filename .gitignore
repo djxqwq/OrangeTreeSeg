@@ -37,3 +37,6 @@ models/
 *.pth
 *.onnx
 *.weights
+
+# Output
+output/
