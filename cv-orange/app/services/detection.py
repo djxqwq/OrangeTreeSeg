@@ -1,4 +1,10 @@
-"""Tree crown detection service – synchronous, polygon-based output."""
+"""树冠检测服务层 – 同步处理，返回多边形轮廓数据。
+
+负责：
+- 模型懒加载与缓存（YOLO + SAM）
+- 图片下载（从 URL 到临时文件）
+- 调度 domain 层执行检测
+"""
 
 import re
 import tempfile
@@ -9,14 +15,20 @@ import requests
 
 from app.core.config import settings
 
-# ── model cache ────────────────────────────────────────────────────
+# ── 模型缓存 ───────────────────────────────────────────────────────
+# 首次请求时加载模型，后续复用，避免重复加载耗时
 
 _yolo_model = None
 _sam_predictor = None
 
 
 def _load_models():
-    """Lazy-load YOLO + SAM models (called once per process)."""
+    """
+    懒加载 YOLO + SAM 模型（进程生命周期内只加载一次）。
+
+    Returns:
+        tuple: (yolo_model, sam_predictor)
+    """
     from domain.segment_sam_obb import load_sam_predictor
     from ultralytics import YOLO
 
@@ -26,20 +38,39 @@ def _load_models():
 
 
 def _get_models():
+    """
+    获取模型实例（单例模式）。
+    首次调用时加载模型，后续直接返回缓存。
+    """
     global _yolo_model, _sam_predictor
     if _yolo_model is None:
         _yolo_model, _sam_predictor = _load_models()
     return _yolo_model, _sam_predictor
 
 
-# ── single-image pipeline ──────────────────────────────────────────
+# ── 单图处理流程 ───────────────────────────────────────────────────
 
 def _process_single_image(image_path: str) -> dict[str, Any]:
-    """Run detection on one image. Returns structured result dict with polygons."""
+    """
+    对单张图片执行检测。
+
+    流程:
+      1. 获取 YOLO + SAM 模型实例
+      2. 包装 YOLO 的 predict 方法，强制 max_det=10000（默认 300 太小）
+      3. 调用 domain 层的结构化检测函数
+      4. 返回包含 image_id, width, height, objects, error 的字典
+
+    Args:
+        image_path: 本地图片路径
+
+    Returns:
+        dict: 结构化检测结果
+    """
     from domain.segment_sam_obb import segment_with_obb_detection_structured
 
     yolo, sam = _get_models()
 
+    # 包装 predict：YOLO 默认 max_det=300 太小，航拍图可能有更多树冠
     _orig_predict = yolo.predict
 
     def _predict_with_max_det(*args, **kwargs):
@@ -70,20 +101,35 @@ def _process_single_image(image_path: str) -> dict[str, Any]:
     return result
 
 
-# ── public API ─────────────────────────────────────────────────────
+# ── 公开 API ───────────────────────────────────────────────────────
 
 def process_urls(urls: list[str]) -> list[dict[str, Any]]:
-    """Download images from URLs and run synchronous detection. Returns results list."""
+    """
+    下载图片并执行同步检测。
+
+    流程:
+      1. 遍历 URL 列表，下载图片到临时文件
+      2. 对每个成功下载的图片执行检测
+      3. 下载失败或检测失败的图片记录 error 字段，不影响其他图片
+
+    Args:
+        urls: 图片 URL 列表
+
+    Returns:
+        list[dict]: 每张图片的检测结果列表
+    """
     local_paths: list[str] = []
     results: list[dict[str, Any]] = []
 
     ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
+    # 第一步：下载所有图片到临时文件
     for url in urls:
         try:
             resp = requests.get(url, timeout=30, stream=True)
             resp.raise_for_status()
 
+            # 根据 Content-Type 推断扩展名
             ct = resp.headers.get("content-type", "")
             ext = ".jpg"
             for e in ALLOWED_EXTENSIONS:
@@ -97,6 +143,7 @@ def process_urls(urls: list[str]) -> list[dict[str, Any]]:
             tmp.close()
             local_paths.append(tmp.name)
         except Exception:
+            # 下载失败，记录错误并继续
             results.append({
                 "image_id": url.split("/")[-1] or url,
                 "width": 0,
@@ -105,6 +152,7 @@ def process_urls(urls: list[str]) -> list[dict[str, Any]]:
                 "error": f"链接无法访问: {url}",
             })
 
+    # 第二步：对成功下载的图片执行检测
     for p in local_paths:
         try:
             r = _process_single_image(p)
